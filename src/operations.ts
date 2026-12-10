@@ -27,7 +27,10 @@ export type Enquiry = {
   createdAt: string
 }
 
+export const roles = { user: 'User', admin: 'Admin' }
+
 export type User = {
+  role: keyof typeof roles
   id: string
   displayName: string | null
   gender: keyof typeof genders | null
@@ -41,29 +44,20 @@ export type User = {
 
 export type Page<T> = { items: T[]; nextCursor: string | null }
 
-export class ApiError extends Error {
-  readonly status: number
-  constructor(message: string, status: number) {
-    super(message)
-    this.status = status
-  }
-}
-
-export async function api<T>(path: string, options: { method?: string; body?: object; token?: string } = {}): Promise<T> {
-  const { method = 'GET', body, token } = options
+export async function api<T>(path: string, options: { method?: string; body?: object } = {}): Promise<T> {
+  const { method = 'GET', body } = options
   const base = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
   const response = await fetch(`${base}/api/${path}`, {
     method,
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   })
   if (response.status === 204) return undefined as T
   const content = await response.json().catch(() => null)
   if (!response.ok || content === null) {
-    throw new ApiError(content?.error ?? 'The service could not complete your request.', response.status)
+    throw new Error(content?.error ?? 'The service could not complete your request.')
   }
   return content as T
 }

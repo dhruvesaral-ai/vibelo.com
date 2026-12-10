@@ -1,49 +1,10 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { EnquiryFields, GenderInput } from './Fields'
-import { api, ApiError, enquiryData, formText, genders, slots, statuses, type Enquiry, type Page, type User } from './operations'
+import { api, enquiryData, formText, genders, roles, slots, statuses, type Enquiry, type Page, type User } from './operations'
 
 type Section = 'enquiries' | 'users'
 type Editor = { kind: 'enquiry'; enquiry: Enquiry } | { kind: 'user'; user?: User; enquiry?: Enquiry }
-const tokenKey = 'vibelo.staff.token'
-
-export function Admin({ initialSection }: { initialSection: Section }) {
-  const [token, setToken] = useState(() => sessionStorage.getItem(tokenKey) ?? '')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  function logout() {
-    sessionStorage.removeItem(tokenKey)
-    setToken('')
-  }
-
-  async function login(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setBusy(true)
-    setError('')
-    const value = formText(new FormData(event.currentTarget), 'token')
-    try {
-      await api('admin/session', { token: value })
-      sessionStorage.setItem(tokenKey, value)
-      setToken(value)
-    } catch (error) {
-      setError(error instanceof Error ? error.message : 'Unable to sign in.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  if (token) return <Operations token={token} section={initialSection} logout={logout} />
-  return <main className="shell admin-shell">
-    <form className="form-surface stack login" onSubmit={login}>
-      <h1>Staff access</h1>
-      <label>Admin access token<input type="password" name="token" autoComplete="off" required /></label>
-      {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-    </form>
-  </main>
-}
-
-function Operations({ token, section, logout }: { token: string; section: Section; logout: () => void }) {
+export function Admin({ initialSection: section }: { initialSection: Section }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('')
   const [revision, setRevision] = useState(0)
@@ -54,24 +15,24 @@ function Operations({ token, section, logout }: { token: string; section: Sectio
   const [notice, setNotice] = useState('')
   const listKey = `${section}:${filter}:${revision}`
   const page = loaded?.key === listKey ? loaded.page : undefined
-  const error = failure?.key === listKey ? failure.message : ''
+  const error = failure?.key === listKey ? failure.message : undefined
   const params = new URLSearchParams(filter ? { [section === 'users' ? 'q' : 'status']: filter } : {})
   const listUrl = `admin/${section}?${params}`
 
   useEffect(() => {
     let current = true
-    api<Page<Enquiry | User>>(listUrl, { token }).then(
+    api<Page<Enquiry | User>>(listUrl).then(
       page => { if (current) setLoaded({ key: listKey, page }) },
       error => { if (current) setFailure({ key: listKey, message: error.message }) },
     )
     return () => { current = false }
-  }, [listUrl, listKey, token])
+  }, [listUrl, listKey])
 
   async function loadMore() {
     if (!page?.nextCursor) return
     setLoadingMore(true)
     try {
-      const next = await api<Page<Enquiry | User>>(`${listUrl}&after=${encodeURIComponent(page.nextCursor)}`, { token })
+      const next = await api<Page<Enquiry | User>>(`${listUrl}&after=${encodeURIComponent(page.nextCursor)}`)
       setLoaded(previous => previous?.key === listKey
         ? { key: listKey, page: { items: [...previous.page.items, ...next.items], nextCursor: next.nextCursor } }
         : previous)
@@ -93,11 +54,10 @@ function Operations({ token, section, logout }: { token: string; section: Sectio
     <nav className="admin-nav" aria-label="Staff navigation">
       <a href="/admin/enquiries" aria-current={section === 'enquiries' ? 'page' : undefined}>Creator enquiries</a>
       <a href="/admin/users" aria-current={section === 'users' ? 'page' : undefined}>Users</a>
-      <button className="quiet" onClick={logout}>Sign out</button>
     </nav>
     <div className="admin-heading">
       <h1>{section === 'enquiries' ? 'Creator enquiries' : 'Users'}</h1>
-      {section === 'users' && <button className="primary" onClick={() => setEditor({ kind: 'user' })}>Create user</button>}
+      {section === 'users' && page && <button className="primary" onClick={() => setEditor({ kind: 'user' })}>Create user</button>}
     </div>
     {notice && <p className="notice" role="status">{notice}</p>}
     {section === 'enquiries' ? <label className="filter">Review status
@@ -121,17 +81,17 @@ function Operations({ token, section, logout }: { token: string; section: Sectio
         </article>
       : <article className="result" key={item.id}>
           <div><h2>{item.displayName ?? 'Unnamed account'}</h2><p className="user-id">{item.id}</p></div>
-          <span className="status">{item.creatorProfile?.isActive ? 'Creator enabled' : 'Creator off'} / {item.identities.length ? 'Google linked' : 'No sign-in'}</span>
+          <span className="status">{roles[item.role]} / {item.creatorProfile?.isActive ? 'Creator enabled' : 'Creator off'} / {item.identities.length ? 'Google linked' : 'No sign-in'}</span>
           <button className="secondary" onClick={() => setEditor({ kind: 'user', user: item })}>Edit</button>
         </article>)}
     {page?.nextCursor && <button className="secondary" disabled={loadingMore} onClick={loadMore}>{loadingMore ? 'Loading…' : 'Load more'}</button>}
-    {editor && <EditDialog key={editor.kind === 'enquiry' ? editor.enquiry.id : editor.user?.id ?? 'new-user'} editor={editor} token={token}
+    {editor && <EditDialog key={editor.kind === 'enquiry' ? editor.enquiry.id : editor.user?.id ?? 'new-user'} editor={editor}
       close={() => setEditor(undefined)} saved={saved} changeEditor={setEditor} />}
   </main>
 }
 
-function EditDialog({ editor, token, close, saved, changeEditor }: {
-  editor: Editor; token: string; close: () => void; saved: (message: string) => void; changeEditor: (editor: Editor) => void
+function EditDialog({ editor, close, saved, changeEditor }: {
+  editor: Editor; close: () => void; saved: (message: string) => void; changeEditor: (editor: Editor) => void
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -144,7 +104,7 @@ function EditDialog({ editor, token, close, saved, changeEditor }: {
     try {
       await action()
     } catch (error) {
-      setError(error instanceof ApiError || error instanceof Error ? error.message : 'Unable to save changes.')
+      setError(error instanceof Error ? error.message : 'Unable to save changes.')
     } finally {
       setBusy(false)
     }
@@ -156,7 +116,7 @@ function EditDialog({ editor, token, close, saved, changeEditor }: {
     await write(async () => {
       if (editor.kind === 'enquiry') {
         await api(`admin/enquiries/${editor.enquiry.id}`, {
-          method: 'PATCH', token, body: { ...enquiryData(form), status: formText(form, 'status'), notes: formText(form, 'notes') || null },
+          method: 'PATCH', body: { ...enquiryData(form), status: formText(form, 'status'), notes: formText(form, 'notes') || null },
         })
         saved('Enquiry saved.')
         return
@@ -165,11 +125,11 @@ function EditDialog({ editor, token, close, saved, changeEditor }: {
       const googleSubject = formText(form, 'googleSubject')
       const creatorEnabled = form.has('creatorEnabled')
       await api(user ? `admin/users/${user.id}` : 'admin/users', {
-        method: user ? 'PATCH' : 'POST', token,
+        method: user ? 'PATCH' : 'POST',
         body: {
           displayName: formText(form, 'displayName') || undefined, gender: formText(form, 'gender') || null,
           dateOfBirth: formText(form, 'dateOfBirth') || null, vibe: formText(form, 'vibe') || null,
-          avatarUrl: formText(form, 'avatarUrl') || null, creatorEnabled,
+          avatarUrl: formText(form, 'avatarUrl') || null, role: formText(form, 'role'), creatorEnabled,
           enquiryId: editor.enquiry?.id, googleSubject: googleSubject || undefined,
         },
       })
@@ -207,6 +167,9 @@ function EditDialog({ editor, token, close, saved, changeEditor }: {
         <input name="googleSubject" inputMode="numeric" pattern="[0-9]+" maxLength={255} />
         <span className="hint">For an account created by staff, enter the verified Google subject to enable mobile sign-in.</span>
       </label>}
+      <label>Role<select name="role" defaultValue={user?.role ?? 'user'}>
+        {Object.entries(roles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>
       <label className="checkbox"><input name="creatorEnabled" type="checkbox" defaultChecked={!!enquiry || user?.creatorProfile?.isActive} required={!!enquiry} />Enable creator access</label>
     </>
   }
@@ -225,7 +188,7 @@ function EditDialog({ editor, token, close, saved, changeEditor }: {
         <form className="search" onSubmit={event => {
           event.preventDefault()
           void write(async () => {
-            const { user } = await api<{ user: User }>(`admin/users/${encodeURIComponent(existingId.trim())}`, { token })
+            const { user } = await api<{ user: User }>(`admin/users/${encodeURIComponent(existingId.trim())}`)
             changeEditor({ kind: 'user', user, enquiry: editor.enquiry })
           })
         }}>
@@ -237,7 +200,7 @@ function EditDialog({ editor, token, close, saved, changeEditor }: {
         {confirmDelete ? <>
           <p>Delete this enquiry permanently? Any linked user will remain.</p>
           <button className="danger" disabled={busy} onClick={() => void write(async () => {
-            await api(`admin/enquiries/${editor.enquiry.id}`, { method: 'DELETE', token })
+            await api(`admin/enquiries/${editor.enquiry.id}`, { method: 'DELETE' })
             saved('Enquiry deleted.')
           })}>Confirm deletion</button>
           <button className="quiet" disabled={busy} onClick={() => setConfirmDelete(false)}>Cancel</button>

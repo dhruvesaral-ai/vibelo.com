@@ -68,11 +68,9 @@ legend span, .hint { font-size: .9rem; color: var(--muted); font-weight: 400; }
 .danger, .error { color: var(--error); }
 .danger:hover { text-decoration: underline; }
 .admin-shell { padding-block: 2rem 4rem; }
-.login { max-width: 30rem; margin-inline: auto; }
 .admin-nav, .admin-heading, .dialog-heading { display: flex; align-items: center; gap: 1rem; justify-content: space-between; }
 .admin-nav { justify-content: flex-start; border-bottom: 1px solid var(--line); margin-bottom: 2rem; padding-bottom: .5rem; }
 .admin-nav a[aria-current] { font-weight: 750; }
-.admin-nav button { margin-left: auto; }
 .admin-heading { flex-wrap: wrap; margin-bottom: 1.5rem; }
 .search { display: flex; flex-wrap: wrap; gap: .65rem; align-items: end; }
 .search label { flex: 1 1 12rem; max-width: 24rem; }
