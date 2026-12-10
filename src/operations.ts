@@ -44,12 +44,13 @@ export type User = {
 
 export type Page<T> = { items: T[]; nextCursor: string | null }
 
-export async function api<T>(path: string, options: { method?: string; body?: object } = {}): Promise<T> {
-  const { method = 'GET', body } = options
+export async function api<T>(path: string, options: { method?: string; body?: object; token?: string } = {}): Promise<T> {
+  const { method = 'GET', body, token } = options
   const base = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
   const response = await fetch(`${base}/api/${path}`, {
     method,
     headers: {
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
       ...(body ? { 'Content-Type': 'application/json' } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,

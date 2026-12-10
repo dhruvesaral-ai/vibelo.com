@@ -54,6 +54,7 @@ export function Admin({ initialSection: section }: { initialSection: Section }) 
     <nav className="admin-nav" aria-label="Staff navigation">
       <a href="/admin/enquiries" aria-current={section === 'enquiries' ? 'page' : undefined}>Creator enquiries</a>
       <a href="/admin/users" aria-current={section === 'users' ? 'page' : undefined}>Users</a>
+      <a href="/admin/pricing">Pricing</a>
     </nav>
     <div className="admin-heading">
       <h1>{section === 'enquiries' ? 'Creator enquiries' : 'Users'}</h1>
