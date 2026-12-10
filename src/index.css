@@ -57,6 +57,8 @@ legend { font-weight: 650; padding: 0; }
 legend span, .hint { font-size: .9rem; color: var(--muted); font-weight: 400; }
 .slot-grid { margin-top: .65rem; }
 .checkbox, .slot { display: flex; gap: .55rem; align-items: center; }
+.creator-media-item { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.creator-media-item img { object-fit: cover; border-radius: .5rem; }
 .slot { border: 1px solid var(--line); padding: .6rem; border-radius: var(--radius); font-size: .92rem; font-weight: 500; }
 .slot:has(:checked), .slot:hover { background: var(--mint); }
 .primary, .secondary, .quiet, .danger { width: fit-content; border: 1px solid transparent; border-radius: var(--radius); padding: .65rem 1rem; font-weight: 650; }

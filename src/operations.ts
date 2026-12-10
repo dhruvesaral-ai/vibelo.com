@@ -53,13 +53,14 @@ export type Page<T> = { items: T[]; nextCursor: string | null }
 
 export async function api<T>(path: string, options: { method?: string; body?: object } = {}): Promise<T> {
   const { method = 'GET', body } = options
+  const multipart = body instanceof FormData
   const base = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
   const response = await fetch(`${base}/api/${path}`, {
     method,
     headers: {
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}),
     },
-    body: body ? JSON.stringify(body) : undefined,
+    body: multipart ? body : body ? JSON.stringify(body) : undefined,
   })
   if (response.status === 204) return undefined as T
   const content = await response.json().catch(() => null)

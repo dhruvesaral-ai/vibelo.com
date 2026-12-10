@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { EnquiryFields, GenderInput } from './Fields'
+import { CreatorMedia } from './CreatorMedia'
 import { api, enquiryData, formText, genders, roles, slots, statuses, type Enquiry, type Page, type User } from './operations'
 
 type Section = 'enquiries' | 'users'
@@ -221,7 +222,9 @@ function EditDialog({ editor, close, saved, changeEditor }: {
                 </label>
               ))}
             </div>
-            <p className="hint">Creators manage their payout details in the app.</p>
+            {user?.creatorProfile?.isActive && creatorEnabled
+              ? <CreatorMedia userId={user.id} />
+              : creatorEnabled && <p className="hint">Save creator access first to add photos and a voice intro.</p>}
           </>}
         </div>
       </fieldset>
