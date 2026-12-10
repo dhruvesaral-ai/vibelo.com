@@ -72,7 +72,7 @@ export function CreatorMedia({ userId }: { userId: string }) {
     {busy && <p role="status">Saving media…</p>}
     {media && <>
       <h4>Photos ({media.photoUrls.length}/5)</h4>
-      <p className="hint">The first photo is the Discover cover. Order changes save immediately.</p>
+      <p className="hint">These photos appear inside the creator profile in this order. Discover uses the user’s profile photo. Order changes save immediately.</p>
       {media.photoUrls.map((url, index) => <div className="creator-media-item" key={url}>
         <img src={url} alt={`Creator photo ${index + 1}`} width={56} height={56} />
         <button type="button" className="secondary" disabled={busy || index === 0}
