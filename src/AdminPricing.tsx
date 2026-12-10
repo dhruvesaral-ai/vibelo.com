@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { api } from './operations'
 
 const rates = [
@@ -12,21 +12,29 @@ type Plan = Record<typeof rates[number][0], number>
 type Subscription = { id: string; name: string; coinAmount: number; pricePaise: number; isActive: boolean }
 type Catalog = { subscriptions: Subscription[]; plan: Plan | null }
 
+async function loadCatalog(): Promise<Catalog> {
+  const [subscriptions, plan] = await Promise.all([
+    api<{ subscriptions: Subscription[] }>('admin/subscriptions'),
+    api<{ plan: Plan | null }>('admin/plans'),
+  ])
+  return { ...subscriptions, ...plan }
+}
+
 export function AdminPricing() {
-  const [token, setToken] = useState('')
   const [catalog, setCatalog] = useState<Catalog>()
   const [editing, setEditing] = useState<Subscription>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
-  async function load() {
-    const [subscriptions, plan] = await Promise.all([
-      api<{ subscriptions: Subscription[] }>('admin/subscriptions', { token }),
-      api<{ plan: Plan | null }>('admin/plans', { token }),
-    ])
-    setCatalog({ ...subscriptions, ...plan })
-  }
+  useEffect(() => {
+    let current = true
+    loadCatalog().then(
+      catalog => { if (current) setCatalog(catalog) },
+      error => { if (current) setError(error.message) },
+    )
+    return () => { current = false }
+  }, [])
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -52,10 +60,10 @@ export function AdminPricing() {
     }
     void run(async () => {
       await api(editing ? 'admin/subscriptions/' + editing.id : 'admin/subscriptions', {
-        method: editing ? 'PATCH' : 'POST', token, body,
+        method: editing ? 'PATCH' : 'POST', body,
       })
       setEditing(undefined)
-      await load()
+      setCatalog(await loadCatalog())
       setNotice('Coin bundle saved.')
     })
   }
@@ -65,8 +73,8 @@ export function AdminPricing() {
     const form = new FormData(event.currentTarget)
     const body = Object.fromEntries(rates.map(([key]) => [key, Number(form.get(key))]))
     void run(async () => {
-      await api('admin/plans', { method: 'POST', token, body })
-      await load()
+      await api('admin/plans', { method: 'POST', body })
+      setCatalog(await loadCatalog())
       setNotice('Platform rates published.')
     })
   }
@@ -78,12 +86,10 @@ export function AdminPricing() {
       <a href="/admin/pricing" aria-current="page">Pricing</a>
     </nav>
     <h1>Pricing</h1>
-    <form className="search" onSubmit={event => { event.preventDefault(); void run(load) }}>
-      <label>Pricing admin key<input type="password" autoComplete="off" required value={token}
-        onChange={event => { setToken(event.target.value); setCatalog(undefined); setEditing(undefined) }} disabled={busy} /></label>
-      <button className="secondary" disabled={busy}>Load pricing</button>
-    </form>
-    {error && <p className="error" role="alert">{error}</p>}
+    {!catalog && !error && <p role="status">Loading pricing…</p>}
+    {error && <p className="error" role="alert">{error}{!catalog && (
+      <button className="quiet" disabled={busy} onClick={() => void run(async () => setCatalog(await loadCatalog()))}>Retry</button>
+    )}</p>}
     {notice && <p className="notice" role="status">{notice}</p>}
     {catalog && <>
       <section>
