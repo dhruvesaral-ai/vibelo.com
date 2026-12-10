@@ -40,7 +40,11 @@ export type User = {
   city: string | null
   shortBio: string | null
   languages: string[]
-  creatorProfile: { isActive: boolean } | null
+  creatorProfile: {
+    isActive: boolean
+    isOnline: boolean
+    payoutFields?: Record<'upiId' | 'bankAccountHolder' | 'bankAccountNumber' | 'bankIfsc' | 'bankName', boolean>
+  } | null
   creatorEnquiry: { id: string } | null
   identities: { provider: string }[]
 }

@@ -4,6 +4,13 @@ import { api, enquiryData, formText, genders, roles, slots, statuses, type Enqui
 
 type Section = 'enquiries' | 'users'
 type Editor = { kind: 'enquiry'; enquiry: Enquiry } | { kind: 'user'; user?: User; enquiry?: Enquiry }
+const payoutFields = {
+  upiId: 'UPI ID',
+  bankAccountHolder: 'Bank account holder',
+  bankAccountNumber: 'Bank account number',
+  bankIfsc: 'IFSC',
+  bankName: 'Bank name',
+} as const
 export function Admin({ initialSection: section }: { initialSection: Section }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('')
@@ -13,6 +20,7 @@ export function Admin({ initialSection: section }: { initialSection: Section }) 
   const [loadingMore, setLoadingMore] = useState(false)
   const [editor, setEditor] = useState<Editor>()
   const [notice, setNotice] = useState('')
+  const [editingUser, setEditingUser] = useState<string>()
   const listKey = `${section}:${filter}:${revision}`
   const page = loaded?.key === listKey ? loaded.page : undefined
   const error = failure?.key === listKey ? failure.message : undefined
@@ -50,6 +58,19 @@ export function Admin({ initialSection: section }: { initialSection: Section }) 
     setRevision(value => value + 1)
   }
 
+  async function openUser(userId: string) {
+    setEditingUser(userId)
+    setFailure(undefined)
+    try {
+      const { user } = await api<{ user: User }>(`admin/users/${userId}`)
+      setEditor({ kind: 'user', user })
+    } catch (error) {
+      setFailure({ key: listKey, message: error instanceof Error ? error.message : 'Unable to open user.' })
+    } finally {
+      setEditingUser(undefined)
+    }
+  }
+
   return <main className="shell admin-shell">
     <nav className="admin-nav" aria-label="Staff navigation">
       <a href="/admin/enquiries" aria-current={section === 'enquiries' ? 'page' : undefined}>Creator enquiries</a>
@@ -83,7 +104,9 @@ export function Admin({ initialSection: section }: { initialSection: Section }) 
       : <article className="result" key={item.id}>
           <div><h2>{item.displayName ?? 'Unnamed account'}</h2><p className="user-id">{item.id}</p></div>
           <span className="status">{roles[item.role]} / {item.creatorProfile?.isActive ? 'Creator enabled' : 'Creator off'} / {item.identities.length ? 'Google linked' : 'No sign-in'}</span>
-          <button className="secondary" onClick={() => setEditor({ kind: 'user', user: item })}>Edit</button>
+          <button className="secondary" disabled={editingUser !== undefined} onClick={() => void openUser(item.id)}>
+            {editingUser === item.id ? 'Loading…' : 'Edit'}
+          </button>
         </article>)}
     {page?.nextCursor && <button className="secondary" disabled={loadingMore} onClick={loadMore}>{loadingMore ? 'Loading…' : 'Load more'}</button>}
     {editor && <EditDialog key={editor.kind === 'enquiry' ? editor.enquiry.id : editor.user?.id ?? 'new-user'} editor={editor}
@@ -132,12 +155,11 @@ function EditDialog({ editor, close, saved, changeEditor }: {
         body: {
           displayName: formText(form, 'displayName') || undefined, gender: formText(form, 'gender') || null,
           dateOfBirth: formText(form, 'dateOfBirth') || null, vibe: formText(form, 'vibe') || null,
-          avatarUrl: formText(form, 'avatarUrl') || null, role: formText(form, 'role'), creatorEnabled,
-          ...(creatorEnabled && {
-            city: formText(form, 'city') || null,
-            shortBio: formText(form, 'shortBio') || null,
-            languages: formText(form, 'languages').split(',').map(language => language.trim()).filter(Boolean),
-          }),
+          avatarUrl: formText(form, 'avatarUrl') || null, role: formText(form, 'role'),
+          city: formText(form, 'city') || null, shortBio: formText(form, 'shortBio') || null,
+          languages: formText(form, 'languages').split(',').map(language => language.trim()).filter(Boolean),
+          creatorEnabled,
+          ...(creatorEnabled && { isOnline: form.has('isOnline') }),
           enquiryId: editor.enquiry?.id, googleSubject: googleSubject || undefined,
         },
       })
@@ -171,6 +193,12 @@ function EditDialog({ editor, close, saved, changeEditor }: {
         <label>Vibe<input name="vibe" defaultValue={user?.vibe ?? ''} maxLength={100} /></label>
       </div>
       <label>Avatar URL<input name="avatarUrl" type="url" defaultValue={user?.avatarUrl ?? ''} maxLength={2048} /></label>
+      <label>City<input name="city" defaultValue={user?.city ?? ''} maxLength={120} /></label>
+      <label>Languages<input name="languages" aria-describedby="user-language-hint"
+        defaultValue={(user?.languages?.length ? user.languages : enquiry?.languages ?? []).join(', ')} />
+        <span id="user-language-hint" className="hint">Enter up to 12 languages, separated by commas.</span>
+      </label>
+      <label>Short bio<textarea name="shortBio" defaultValue={user?.shortBio ?? ''} maxLength={300} rows={3} /></label>
       {!user?.identities.length && <label>Google subject ID <span className="hint">(optional)</span>
         <input name="googleSubject" inputMode="numeric" pattern="[0-9]+" maxLength={255} />
         <span className="hint">For an account created by staff, enter the verified Google subject to enable mobile sign-in.</span>
@@ -178,17 +206,23 @@ function EditDialog({ editor, close, saved, changeEditor }: {
       <label>Role<select name="role" defaultValue={user?.role ?? 'user'}>
         {Object.entries(roles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
-      <label className="checkbox"><input name="creatorEnabled" type="checkbox" checked={creatorEnabled}
-        onChange={event => setCreatorEnabled(event.target.checked)} required={!!enquiry} />Enable creator access</label>
-      <fieldset hidden={!creatorEnabled} disabled={!creatorEnabled}>
+      <fieldset>
         <legend>Creator profile</legend>
         <div className="stack">
-          <label>City<input name="city" defaultValue={user?.city ?? ''} maxLength={120} /></label>
-          <label>Languages<input name="languages" aria-describedby="creator-language-hint"
-            defaultValue={(user?.languages?.length ? user.languages : enquiry?.languages ?? []).join(', ')} />
-            <span id="creator-language-hint" className="hint">Enter up to 12 languages, separated by commas.</span>
-          </label>
-          <label>Short bio<textarea name="shortBio" defaultValue={user?.shortBio ?? ''} maxLength={300} rows={3} /></label>
+          <label className="checkbox"><input name="creatorEnabled" type="checkbox" checked={creatorEnabled}
+            onChange={event => setCreatorEnabled(event.target.checked)} required={!!enquiry} />Enable creator access</label>
+          {(creatorEnabled || user?.creatorProfile) && <>
+            <label className="checkbox"><input name="isOnline" type="checkbox"
+              defaultChecked={user?.creatorProfile?.isOnline} disabled={!creatorEnabled} />Online</label>
+            <div className="field-grid">
+              {Object.entries(payoutFields).map(([key, label]) => (
+                <label key={key}>{label}
+                  <input readOnly value={user?.creatorProfile?.payoutFields?.[key as keyof typeof payoutFields] ? 'Set' : 'Not set'} />
+                </label>
+              ))}
+            </div>
+            <p className="hint">Creators manage their payout details in the app.</p>
+          </>}
         </div>
       </fieldset>
     </>
