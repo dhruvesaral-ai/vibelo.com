@@ -98,6 +98,9 @@ function EditDialog({ editor, close, saved, changeEditor }: {
   const [error, setError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [existingId, setExistingId] = useState('')
+  const [creatorEnabled, setCreatorEnabled] = useState(
+    editor.kind === 'user' && Boolean(editor.enquiry || editor.user?.creatorProfile?.isActive),
+  )
 
   async function write(action: () => Promise<void>) {
     setError('')
@@ -124,13 +127,17 @@ function EditDialog({ editor, close, saved, changeEditor }: {
       }
       const user = editor.user
       const googleSubject = formText(form, 'googleSubject')
-      const creatorEnabled = form.has('creatorEnabled')
       await api(user ? `admin/users/${user.id}` : 'admin/users', {
         method: user ? 'PATCH' : 'POST',
         body: {
           displayName: formText(form, 'displayName') || undefined, gender: formText(form, 'gender') || null,
           dateOfBirth: formText(form, 'dateOfBirth') || null, vibe: formText(form, 'vibe') || null,
           avatarUrl: formText(form, 'avatarUrl') || null, role: formText(form, 'role'), creatorEnabled,
+          ...(creatorEnabled && {
+            city: formText(form, 'city') || null,
+            shortBio: formText(form, 'shortBio') || null,
+            languages: formText(form, 'languages').split(',').map(language => language.trim()).filter(Boolean),
+          }),
           enquiryId: editor.enquiry?.id, googleSubject: googleSubject || undefined,
         },
       })
@@ -171,7 +178,19 @@ function EditDialog({ editor, close, saved, changeEditor }: {
       <label>Role<select name="role" defaultValue={user?.role ?? 'user'}>
         {Object.entries(roles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
-      <label className="checkbox"><input name="creatorEnabled" type="checkbox" defaultChecked={!!enquiry || user?.creatorProfile?.isActive} required={!!enquiry} />Enable creator access</label>
+      <label className="checkbox"><input name="creatorEnabled" type="checkbox" checked={creatorEnabled}
+        onChange={event => setCreatorEnabled(event.target.checked)} required={!!enquiry} />Enable creator access</label>
+      <fieldset hidden={!creatorEnabled} disabled={!creatorEnabled}>
+        <legend>Creator profile</legend>
+        <div className="stack">
+          <label>City<input name="city" defaultValue={user?.city ?? ''} maxLength={120} /></label>
+          <label>Languages<input name="languages" aria-describedby="creator-language-hint"
+            defaultValue={(user?.languages?.length ? user.languages : enquiry?.languages ?? []).join(', ')} />
+            <span id="creator-language-hint" className="hint">Enter up to 12 languages, separated by commas.</span>
+          </label>
+          <label>Short bio<textarea name="shortBio" defaultValue={user?.shortBio ?? ''} maxLength={300} rows={3} /></label>
+        </div>
+      </fieldset>
     </>
   }
 

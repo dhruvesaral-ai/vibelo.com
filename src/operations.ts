@@ -37,6 +37,9 @@ export type User = {
   dateOfBirth: string | null
   avatarUrl: string | null
   vibe: string | null
+  city: string | null
+  shortBio: string | null
+  languages: string[]
   creatorProfile: { isActive: boolean } | null
   creatorEnquiry: { id: string } | null
   identities: { provider: string }[]
