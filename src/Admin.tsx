@@ -104,7 +104,7 @@ export function Admin({ initialSection: section }: { initialSection: Section }) 
         </article>
       : <article className="result" key={item.id}>
           <div><h2>{item.displayName ?? 'Unnamed account'}</h2><p className="user-id">{item.id}</p></div>
-          <span className="status">{roles[item.role]} / {item.creatorProfile?.isActive ? 'Creator enabled' : 'Creator off'} / {item.identities.length ? 'Google linked' : 'No sign-in'}</span>
+          <span className="status">{roles[item.role]} / {item.creatorProfile?.isActive ? 'Creator enabled' : 'Creator off'} / {item.creatorProfile?.loginPhone ? 'Creator OTP enabled' : item.identities.length ? 'Google linked' : 'No sign-in'}</span>
           <button className="secondary" disabled={editingUser !== undefined} onClick={() => void openUser(item.id)}>
             {editingUser === item.id ? 'Loading…' : 'Edit'}
           </button>
@@ -160,7 +160,10 @@ function EditDialog({ editor, close, saved, changeEditor }: {
           city: formText(form, 'city') || null, shortBio: formText(form, 'shortBio') || null,
           languages: formText(form, 'languages').split(',').map(language => language.trim()).filter(Boolean),
           creatorEnabled,
-          ...(creatorEnabled && { isOnline: form.has('isOnline') }),
+          ...(creatorEnabled && {
+            isOnline: form.has('isOnline'),
+            creatorPhone: formText(form, 'creatorPhone') || null,
+          }),
           enquiryId: editor.enquiry?.id, googleSubject: googleSubject || undefined,
         },
       })
@@ -213,6 +216,11 @@ function EditDialog({ editor, close, saved, changeEditor }: {
           <label className="checkbox"><input name="creatorEnabled" type="checkbox" checked={creatorEnabled}
             onChange={event => setCreatorEnabled(event.target.checked)} required={!!enquiry} />Enable creator access</label>
           {(creatorEnabled || user?.creatorProfile) && <>
+            {creatorEnabled && <label>Creator login number (+91)
+              <input name="creatorPhone" type="tel" inputMode="numeric" pattern="[6-9][0-9]{9}"
+                title="Enter a 10-digit Indian mobile number" maxLength={10}
+                defaultValue={(user?.creatorProfile?.loginPhone ?? enquiry?.phone ?? '').replace(/\D/g, '').slice(-10)} />
+            </label>}
             <label className="checkbox"><input name="isOnline" type="checkbox"
               defaultChecked={user?.creatorProfile?.isOnline} disabled={!creatorEnabled} />Online</label>
             <div className="field-grid">
