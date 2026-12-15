@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Admin } from './Admin'
 import { AdminPricing } from './AdminPricing'
-import { AdminSession } from './AdminSession'
 import { api, enquiryData } from './operations'
 import { EnquiryFields } from './Fields'
 
@@ -52,8 +51,10 @@ export default function App() {
       <a className="brand" href="/">vibelo<span>.</span></a>
       {isAdmin && <a href="/creator-enquiry">Creator enquiry form</a>}
     </div></header>
-    {isAdmin ? <AdminSession>
-      {path === '/admin/pricing' ? <AdminPricing /> : <Admin initialSection={path === '/admin/users' ? 'users' : 'enquiries'} />}
-    </AdminSession> : <CreatorEnquiry />}
+    {path === '/admin/pricing'
+      ? <AdminPricing />
+      : isAdmin
+        ? <Admin initialSection={path === '/admin/users' ? 'users' : 'enquiries'} />
+        : <CreatorEnquiry />}
   </>
 }

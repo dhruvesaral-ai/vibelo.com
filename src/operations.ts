@@ -53,28 +53,18 @@ export type User = {
 
 export type Page<T> = { items: T[]; nextCursor: string | null }
 
-export const adminSessionKey = 'vibelo.admin.access'
-
 export async function api<T>(path: string, options: { method?: string; body?: object } = {}): Promise<T> {
   const { method = 'GET', body } = options
   const multipart = body instanceof FormData
   const base = (import.meta.env.VITE_API_BASE_URL ?? 'https://129.121.134.79').replace(/\/$/, '')
-  const adminToken = path.startsWith('admin/') && path !== 'admin/login'
-    ? sessionStorage.getItem(adminSessionKey)
-    : null
   const response = await fetch(`${base}/api/${path}`, {
     method,
     headers: {
       ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}),
-      ...(adminToken ? { Authorization: `Bearer ${adminToken}` } : {}),
     },
     body: multipart ? body : body ? JSON.stringify(body) : undefined,
   })
   if (response.status === 204) return undefined as T
-  if (adminToken && (response.status === 401 || response.status === 403)) {
-    sessionStorage.removeItem(adminSessionKey)
-    window.dispatchEvent(new Event('vibelo:admin-signed-out'))
-  }
   const content = await response.json().catch(() => null)
   if (!response.ok || content === null) {
     throw new Error(content?.error ?? 'The service could not complete your request.')
