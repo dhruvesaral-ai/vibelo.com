@@ -56,7 +56,8 @@ export type Page<T> = { items: T[]; nextCursor: string | null }
 export async function api<T>(path: string, options: { method?: string; body?: object } = {}): Promise<T> {
   const { method = 'GET', body } = options
   const multipart = body instanceof FormData
-  const base = (import.meta.env.VITE_API_BASE_URL ?? 'https://129.121.134.79').replace(/\/$/, '')
+  const backend = 'https://129.121.134.79'
+  const base = (import.meta.env.DEV ? import.meta.env.VITE_API_BASE_URL ?? backend : backend).replace(/\/$/, '')
   const response = await fetch(`${base}/api/${path}`, {
     method,
     headers: {
