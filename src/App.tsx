@@ -54,7 +54,7 @@ export default function App() {
     {path === '/admin/pricing'
       ? <AdminPricing />
       : isAdmin
-        ? <Admin initialSection={path === '/admin/users' ? 'users' : 'enquiries'} />
+        ? <Admin initialSection={path === '/admin/users' ? 'users' : path === '/admin/creators' ? 'creators' : 'enquiries'} />
         : <CreatorEnquiry />}
   </>
 }

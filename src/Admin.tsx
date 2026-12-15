@@ -1,17 +1,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { EnquiryFields, GenderInput } from './Fields'
-import { CreatorMedia } from './CreatorMedia'
+import { EnquiryFields } from './Fields'
 import { api, enquiryData, formText, genders, roles, slots, statuses, type Enquiry, type Page, type User } from './operations'
 
-type Section = 'enquiries' | 'users'
+type Section = 'enquiries' | 'users' | 'creators'
 type Editor = { kind: 'enquiry'; enquiry: Enquiry } | { kind: 'user'; user?: User; enquiry?: Enquiry }
-const payoutFields = {
-  upiId: 'UPI ID',
-  bankAccountHolder: 'Bank account holder',
-  bankAccountNumber: 'Bank account number',
-  bankIfsc: 'IFSC',
-  bankName: 'Bank name',
-} as const
 export function Admin({ initialSection: section }: { initialSection: Section }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('')
@@ -21,11 +13,11 @@ export function Admin({ initialSection: section }: { initialSection: Section }) 
   const [loadingMore, setLoadingMore] = useState(false)
   const [editor, setEditor] = useState<Editor>()
   const [notice, setNotice] = useState('')
-  const [editingUser, setEditingUser] = useState<string>()
+
   const listKey = `${section}:${filter}:${revision}`
   const page = loaded?.key === listKey ? loaded.page : undefined
   const error = failure?.key === listKey ? failure.message : undefined
-  const params = new URLSearchParams(filter ? { [section === 'users' ? 'q' : 'status']: filter } : {})
+  const params = new URLSearchParams(filter ? { [section === 'enquiries' ? 'status' : 'q']: filter } : {})
   const listUrl = `admin/${section}?${params}`
 
   useEffect(() => {
@@ -59,28 +51,16 @@ export function Admin({ initialSection: section }: { initialSection: Section }) 
     setRevision(value => value + 1)
   }
 
-  async function openUser(userId: string) {
-    setEditingUser(userId)
-    setFailure(undefined)
-    try {
-      const { user } = await api<{ user: User }>(`admin/users/${userId}`)
-      setEditor({ kind: 'user', user })
-    } catch (error) {
-      setFailure({ key: listKey, message: error instanceof Error ? error.message : 'Unable to open user.' })
-    } finally {
-      setEditingUser(undefined)
-    }
-  }
-
   return <main className="shell admin-shell">
     <nav className="admin-nav" aria-label="Staff navigation">
       <a href="/admin/enquiries" aria-current={section === 'enquiries' ? 'page' : undefined}>Creator enquiries</a>
       <a href="/admin/users" aria-current={section === 'users' ? 'page' : undefined}>Users</a>
+      <a href="/admin/creators" aria-current={section === 'creators' ? 'page' : undefined}>Creators</a>
       <a href="/admin/pricing">Pricing</a>
     </nav>
     <div className="admin-heading">
-      <h1>{section === 'enquiries' ? 'Creator enquiries' : 'Users'}</h1>
-      {section === 'users' && page && <button className="primary" onClick={() => setEditor({ kind: 'user' })}>Create user</button>}
+      <h1>{section === 'enquiries' ? 'Creator enquiries' : section === 'creators' ? 'Creators' : 'Users'}</h1>
+      {section === 'creators' && page && <button className="primary" onClick={() => setEditor({ kind: 'user' })}>Create creator</button>}
     </div>
     {notice && <p className="notice" role="status">{notice}</p>}
     {section === 'enquiries' ? <label className="filter">Review status
@@ -89,7 +69,7 @@ export function Admin({ initialSection: section }: { initialSection: Section }) 
         {Object.entries(statuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select>
     </label> : <form className="search" onSubmit={event => { event.preventDefault(); setFilter(query.trim()) }}>
-      <label>Search users<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Name or user ID" /></label>
+      <label>Search {section}<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={section === 'creators' ? 'Name or mobile number' : 'Name or user ID'} /></label>
       <button className="secondary">Search</button>
     </form>}
     {error && <p className="error" role="alert">{error} <button className="quiet" onClick={() => setRevision(value => value + 1)}>Retry</button></p>}
@@ -103,11 +83,11 @@ export function Admin({ initialSection: section }: { initialSection: Section }) 
           <button className="secondary" onClick={() => setEditor({ kind: 'enquiry', enquiry: item })}>Review</button>
         </article>
       : <article className="result" key={item.id}>
-          <div><h2>{item.displayName ?? 'Unnamed account'}</h2><p className="user-id">{item.id}</p></div>
-          <span className="status">{roles[item.role]} / {item.creatorProfile?.isActive ? 'Creator enabled' : 'Creator off'} / {item.creatorProfile?.loginPhone ? 'Creator OTP enabled' : item.identities.length ? 'Google linked' : 'No sign-in'}</span>
-          <button className="secondary" disabled={editingUser !== undefined} onClick={() => void openUser(item.id)}>
-            {editingUser === item.id ? 'Loading…' : 'Edit'}
-          </button>
+          <div><h2>{item.displayName ?? 'Unnamed account'}</h2><p className="user-id">{section === 'creators' ? item.creatorProfile?.loginPhone ?? 'No login number' : item.id}</p></div>
+          <span className="status">{section === 'users'
+            ? `${roles[item.role]} / ${item.creatorProfile?.isActive ? 'Creator enabled' : 'Creator off'}`
+            : item.creatorProfile?.isActive ? (item.creatorProfile.loginPhone ? 'OTP enabled' : 'Number required') : 'Creator disabled'}</span>
+          {section === 'creators' && <button className="secondary" onClick={() => setEditor({ kind: 'user', user: item })}>Edit number</button>}
         </article>)}
     {page?.nextCursor && <button className="secondary" disabled={loadingMore} onClick={loadMore}>{loadingMore ? 'Loading…' : 'Load more'}</button>}
     {editor && <EditDialog key={editor.kind === 'enquiry' ? editor.enquiry.id : editor.user?.id ?? 'new-user'} editor={editor}
@@ -122,9 +102,6 @@ function EditDialog({ editor, close, saved, changeEditor }: {
   const [error, setError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [existingId, setExistingId] = useState('')
-  const [creatorEnabled, setCreatorEnabled] = useState(
-    editor.kind === 'user' && Boolean(editor.enquiry || editor.user?.creatorProfile?.isActive),
-  )
 
   async function write(action: () => Promise<void>) {
     setError('')
@@ -150,24 +127,11 @@ function EditDialog({ editor, close, saved, changeEditor }: {
         return
       }
       const user = editor.user
-      const googleSubject = formText(form, 'googleSubject')
-      await api(user ? `admin/users/${user.id}` : 'admin/users', {
+      await api(user ? `admin/creators/${user.id}` : 'admin/creators', {
         method: user ? 'PATCH' : 'POST',
-        body: {
-          displayName: formText(form, 'displayName') || undefined, gender: formText(form, 'gender') || null,
-          dateOfBirth: formText(form, 'dateOfBirth') || null, vibe: formText(form, 'vibe') || null,
-          avatarUrl: formText(form, 'avatarUrl') || null, role: formText(form, 'role'),
-          city: formText(form, 'city') || null, shortBio: formText(form, 'shortBio') || null,
-          languages: formText(form, 'languages').split(',').map(language => language.trim()).filter(Boolean),
-          creatorEnabled,
-          ...(creatorEnabled && {
-            isOnline: form.has('isOnline'),
-            creatorPhone: formText(form, 'creatorPhone') || null,
-          }),
-          enquiryId: editor.enquiry?.id, googleSubject: googleSubject || undefined,
-        },
+        body: { phone: formText(form, 'creatorPhone'), enquiryId: editor.enquiry?.id },
       })
-      saved(user ? 'User saved.' : 'User created.')
+      saved(user ? 'Creator number saved.' : 'Creator created. They can now sign in with OTP.')
     })
   }
 
@@ -187,55 +151,14 @@ function EditDialog({ editor, close, saved, changeEditor }: {
     </>
   } else {
     const { user, enquiry } = editor
-    title = user ? 'Edit user' : 'Create user'
+    title = user ? 'Edit creator login number' : 'Create creator'
     fields = <>
-      {enquiry && <p className="hint">Linking verified enquiry for {enquiry.name}.</p>}
-      <div className="field-grid">
-        <label>Display name<input name="displayName" defaultValue={user?.displayName ?? enquiry?.name ?? ''} required={!!enquiry || !user} maxLength={100} /></label>
-        <GenderInput value={user?.gender ?? enquiry?.gender} />
-        <label>Date of birth<input name="dateOfBirth" type="date" defaultValue={user?.dateOfBirth?.slice(0, 10)} /></label>
-        <label>Vibe<input name="vibe" defaultValue={user?.vibe ?? ''} maxLength={100} /></label>
-      </div>
-      <label>Avatar URL<input name="avatarUrl" type="url" defaultValue={user?.avatarUrl ?? ''} maxLength={2048} /></label>
-      <label>City<input name="city" defaultValue={user?.city ?? ''} maxLength={120} /></label>
-      <label>Languages<input name="languages" aria-describedby="user-language-hint"
-        defaultValue={(user?.languages?.length ? user.languages : enquiry?.languages ?? []).join(', ')} />
-        <span id="user-language-hint" className="hint">Enter up to 12 languages, separated by commas.</span>
+      <label>Mobile number (+91)
+        <input name="creatorPhone" type="tel" inputMode="numeric" pattern="[6-9][0-9]{9}"
+          title="Enter a 10-digit Indian mobile number" maxLength={10} required
+          defaultValue={(user?.creatorProfile?.loginPhone ?? enquiry?.phone ?? '').replace(/\D/g, '').slice(-10)} />
       </label>
-      <label>Short bio<textarea name="shortBio" defaultValue={user?.shortBio ?? ''} maxLength={300} rows={3} /></label>
-      {!user?.identities.length && <label>Google subject ID <span className="hint">(optional)</span>
-        <input name="googleSubject" inputMode="numeric" pattern="[0-9]+" maxLength={255} />
-        <span className="hint">For an account created by staff, enter the verified Google subject to enable mobile sign-in.</span>
-      </label>}
-      <label>Role<select name="role" defaultValue={user?.role ?? 'user'}>
-        {Object.entries(roles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select></label>
-      <fieldset>
-        <legend>Creator profile</legend>
-        <div className="stack">
-          <label className="checkbox"><input name="creatorEnabled" type="checkbox" checked={creatorEnabled}
-            onChange={event => setCreatorEnabled(event.target.checked)} required={!!enquiry} />Enable creator access</label>
-          {(creatorEnabled || user?.creatorProfile) && <>
-            {creatorEnabled && <label>Creator login number (+91)
-              <input name="creatorPhone" type="tel" inputMode="numeric" pattern="[6-9][0-9]{9}"
-                title="Enter a 10-digit Indian mobile number" maxLength={10}
-                defaultValue={(user?.creatorProfile?.loginPhone ?? enquiry?.phone ?? '').replace(/\D/g, '').slice(-10)} />
-            </label>}
-            <label className="checkbox"><input name="isOnline" type="checkbox"
-              defaultChecked={user?.creatorProfile?.isOnline} disabled={!creatorEnabled} />Online</label>
-            <div className="field-grid">
-              {Object.entries(payoutFields).map(([key, label]) => (
-                <label key={key}>{label}
-                  <input readOnly value={user?.creatorProfile?.payoutFields?.[key as keyof typeof payoutFields] ? 'Set' : 'Not set'} />
-                </label>
-              ))}
-            </div>
-            {user?.creatorProfile?.isActive && creatorEnabled
-              ? <CreatorMedia userId={user.id} />
-              : creatorEnabled && <p className="hint">Save creator access first to add photos and a voice intro.</p>}
-          </>}
-        </div>
-      </fieldset>
+      <p className="hint">The creator signs in by OTP and completes their profile in the app.</p>
     </>
   }
 

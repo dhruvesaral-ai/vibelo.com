@@ -83,6 +83,7 @@ export function AdminPricing() {
     <nav className="admin-nav" aria-label="Staff navigation">
       <a href="/admin/enquiries">Creator enquiries</a>
       <a href="/admin/users">Users</a>
+      <a href="/admin/creators">Creators</a>
       <a href="/admin/pricing" aria-current="page">Pricing</a>
     </nav>
     <h1>Pricing</h1>
